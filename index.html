@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>อัดเสียงยาว + จัดทำรายงานการประชุมสภา อบต.</title>
+  <title>อัดเสียงยาว + Import ไฟล์เสียง + จัดทำรายงานการประชุมสภา อบต.</title>
   <style>
     :root {
       --primary: #1e3a8a;
@@ -44,15 +44,16 @@
     h1 { font-size: 1.3rem; margin: 0 0 4px; color: var(--primary); }
     h2 { font-size: 1.08rem; margin: 0 0 10px; color: var(--primary); border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
     label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 4px; }
-    input[type="text"], input[type="password"], select, textarea {
+    input[type="text"], input[type="password"], input[type="file"], select, textarea {
       width: 100%;
       padding: 8px 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
       font-family: inherit;
       font-size: 0.95rem;
+      background: #fff;
     }
-    textarea { min-height: 95px; resize: vertical; }
+    textarea { min-height: 110px; resize: vertical; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     button {
@@ -109,7 +110,7 @@
     <div class="no-print">
       <div class="card">
         <h1>ผู้ช่วยอัดเสียงยาว &amp; จัดทำรายงานการประชุมสภา อบต.</h1>
-        <div>บันทึกเสียงยาวด้วย MediaRecorder + เกลาเนื้อหาและมติลงฟอร์มมาตรฐาน</div>
+        <div>บันทึกเสียงยาว + Import ไฟล์เสียงแปลงเป็นข้อความ + เกลาภาษาราชการลงฟอร์ม</div>
       </div>
 
       <div class="card">
@@ -125,14 +126,14 @@
           </div>
         </div>
         <div style="margin-top: 8px;">
-          <label>Gemini API Key (ใช้เมื่อกดปุ่มให้ Gemini เรียบเรียงลงฟอร์ม)</label>
+          <label>Gemini API Key</label>
           <input type="password" id="apiKeyInput" placeholder="วาง Gemini API Key ที่นี่" />
         </div>
       </div>
 
       <div class="card">
-        <h2>2. อัดเสียงยาวทั้งการประชุม</h2>
-        <div class="btn-group">
+        <h2>2. อัดเสียงยาว หรือ Import ไฟล์เสียงเข้าแอป</h2>
+        <div class="btn-group" style="margin-top: 0;">
           <button type="button" id="btnStartRec" class="btn-rec" onclick="startRecording()">เริ่มอัดเสียงยาว</button>
           <button type="button" id="btnStopRec" class="btn-secondary" onclick="stopRecording()" disabled>หยุดอัดเสียง</button>
           <button type="button" id="btnDownloadAudio" class="btn-primary" onclick="downloadAudio()" disabled>ดาวน์โหลดไฟล์เสียง</button>
@@ -141,10 +142,26 @@
           สถานะ: พร้อมบันทึกเสียง | เวลาที่อัด: <span id="timerText" class="timer">00:00:00</span>
         </div>
         <audio id="audioPreview" controls style="width: 100%; margin-top: 10px; display: none;"></audio>
+
+        <div style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
+          <label>Import ไฟล์เสียงจากเครื่อง (.mp3, .m4a, .wav, .webm, .ogg)</label>
+          <input type="file" id="audioFileInput" accept="audio/*" onchange="handleImportedAudio(event)" />
+          <div id="importedFileInfo" style="font-size: 0.88rem; color: #475569; margin-top: 4px;"></div>
+
+          <div style="margin-top: 8px;">
+            <label>ช่วงเวลาในไฟล์เสียง / คำศัพท์ช่วยจำ (ไม่บังคับ)</label>
+            <input type="text" id="audioHintInput" placeholder="เช่น ถอดเฉพาะช่วงนาทีที่ 00:00 - 15:00 หรือชื่อหมู่บ้าน/โครงการ" />
+          </div>
+
+          <div class="btn-group">
+            <button type="button" id="btnTranscribeFile" class="btn-primary" onclick="transcribeAudioFile()">แปลงไฟล์เสียงเป็นข้อความ (Gemini)</button>
+          </div>
+          <div id="transcribeStatus" class="status-bar" style="display: none;"></div>
+        </div>
       </div>
 
       <div class="card">
-        <h2>3. นำบันทึกย่อ / ข้อความถอดได้มาเรียบเรียงลงวาระ</h2>
+        <h2>3. ตรวจทานข้อความถอดได้ &amp; เรียบเรียงลงวาระ</h2>
         <div style="margin-bottom: 8px;">
           <label>เลือกวาระที่จะหยอดเนื้อหา</label>
           <select id="agendaSelect">
@@ -154,8 +171,8 @@
             <option value="ระเบียบวาระที่ 4 เรื่องอื่นๆ (ถ้ามี)">ระเบียบวาระที่ 4 เรื่องอื่นๆ (ถ้ามี)</option>
           </select>
         </div>
-        <label>ข้อความที่ถอดได้จากไฟล์เสียง / บันทึกย่อของวาระนี้</label>
-        <textarea id="notesInput" placeholder="วางข้อความที่ถอดได้หรือบันทึกย่อของวาระนี้ (แยกส่วนที่พูดนอกประเด็นออกก่อนได้)..."></textarea>
+        <label>ข้อความที่แปลงได้จากไฟล์เสียง / บันทึกย่อของวาระนี้</label>
+        <textarea id="notesInput" placeholder="ข้อความที่แปลงจากไฟล์เสียงจะมาแสดงที่นี่ หรือวางข้อความ/จดย่อเพิ่มเติมได้..."></textarea>
         <div class="btn-group">
           <button type="button" id="btnFormatGemini" class="btn-primary" onclick="formatNoteWithGemini()">ให้ Gemini เกลาเป็นภาษาราชการลงฟอร์ม</button>
           <button type="button" class="btn-secondary" onclick="pushNotesDirectly()">หยอดลงฟอร์มโดยตรง</button>
@@ -234,6 +251,7 @@
     let mediaRecorder = null;
     let audioChunks = [];
     let audioBlob = null;
+    let importedFile = null;
     let timerInterval = null;
     let secondsElapsed = 0;
 
@@ -264,7 +282,7 @@
           stream.getTracks().forEach(t => t.stop());
         };
 
-        mediaRecorder.start(10000); // เก็บข้อมูลทุก 10 วินาที
+        mediaRecorder.start(10000);
         secondsElapsed = 0;
         document.getElementById("timerText").textContent = "00:00:00";
         timerInterval = setInterval(() => {
@@ -300,6 +318,102 @@
       a.click();
     }
 
+    function handleImportedAudio(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      importedFile = file;
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+      document.getElementById("importedFileInfo").textContent = `ไฟล์ที่เลือก: ${file.name} (${sizeMB} MB)`;
+      const audioEl = document.getElementById("audioPreview");
+      audioEl.src = URL.createObjectURL(file);
+      audioEl.style.display = "block";
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const base64 = result.split(",")[1];
+          if (!base64) reject(new Error("แปลงไฟล์เสียงเป็น Base64 ไม่สำเร็จ"));
+          else resolve(base64);
+        };
+        reader.onerror = () => reject(reader.error || new Error("อ่านไฟล์เสียงไม่สำเร็จ"));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function transcribeAudioFile() {
+      const apiKey = apiKeyInput.value.trim();
+      const targetAudio = importedFile || audioBlob;
+      const hint = document.getElementById("audioHintInput").value.trim();
+      const agenda = document.getElementById("agendaSelect").value;
+
+      if (!targetAudio) {
+        alert("กรุณาเลือกไฟล์เสียง (Import) หรืออัดเสียงก่อนครับ");
+        return;
+      }
+      if (!apiKey) {
+        alert("กรุณากรอก Gemini API Key ก่อนครับ");
+        return;
+      }
+
+      const btn = document.getElementById("btnTranscribeFile");
+      const statusBox = document.getElementById("transcribeStatus");
+      btn.disabled = true;
+      btn.textContent = "กำลังแปลงเสียงเป็นข้อความ...";
+      statusBox.style.display = "block";
+      statusBox.textContent = "สถานะ: กำลังเตรียมไฟล์เสียงและส่งให้ Gemini ถอดคำพูด...";
+
+      try {
+        const mimeType = targetAudio.type || "audio/webm";
+        const base64Audio = await blobToBase64(targetAudio);
+
+        const promptText = `คุณเป็นผู้ช่วยถอดความการประชุมสภา อบต. กรุณาแปลงคำพูดในไฟล์เสียงนี้เป็นข้อความภาษาไทยให้ครบถ้วนและแม่นยำที่สุด
+กติกา:
+1. ถอดคำพูดของผู้อภิปรายและผู้ชี้แจง โดยคงรายละเอียดสำคัญ ตัวเลข งบประมาณ ชื่อสถานที่ และมติไว้
+2. หากมีคำเมืองหรือสำเนียงท้องถิ่น ให้ถอดความหมายให้ชัดเจน ห้ามแต่งตัวเลขหรือมติที่ไม่ได้พูดในเสียง
+3. หากจุดใดเสียงไม่ชัดหรือฟังไม่ออก ให้ระบุว่า [เสียงไม่ชัดเจน]
+${hint ? "คำแนะนำเพิ่มเติม / ช่วงเวลา / คำศัพท์เฉพาะ: " + hint : ""}
+บริบทวาระปัจจุบัน: ${agenda}`;
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: promptText },
+                    { inline_data: { mime_type: mimeType, data: base64Audio } }
+                  ]
+                }
+              ]
+            })
+          }
+        );
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || "เรียก Gemini API ไม่สำเร็จ");
+
+        const transcript = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const notesTa = document.getElementById("notesInput");
+        const sep = notesTa.value.trim() ? "\n\n" : "";
+        notesTa.value += sep + transcript.trim();
+        notesTa.scrollTop = notesTa.scrollHeight;
+
+        statusBox.textContent = "สถานะ: แปลงไฟล์เสียงเป็นข้อความเรียบร้อยแล้ว สามารถตรวจแก้หรือกดเกลาภาษาราชการได้ต่อ";
+      } catch (err) {
+        statusBox.textContent = "สถานะ: เกิดข้อผิดพลาด - " + err.message;
+        alert("แปลงไฟล์เสียงไม่สำเร็จ: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "แปลงไฟล์เสียงเป็นข้อความ (Gemini)";
+      }
+    }
+
     function pushNotesDirectly() {
       const agenda = document.getElementById("agendaSelect").value;
       const text = document.getElementById("notesInput").value.trim();
@@ -333,7 +447,7 @@
 
       try {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
